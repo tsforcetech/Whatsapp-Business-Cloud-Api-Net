@@ -1056,7 +1056,7 @@ namespace WhatsappBusiness.CloudApi.Interfaces
 		/// <param name="cloudApiConfig">Custom WhatsAppBusinessCloudApiConfig</param>
 		/// <param name="cancellationToken">Cancellation token</param>
 		/// <returns>WhatsAppResponse</returns>
-		Task<WhatsAppResponse> SendTemplateMessageAsync(string recipientPhoneNumber, string templateName, string languageCode, TemplateComponent[] components = null, WhatsAppBusinessCloudApiConfig? cloudApiConfig = null, CancellationToken cancellationToken = default);
+		Task<WhatsAppResponse> SendTemplateMessageAsync(string recipientPhoneNumber, string? BSUID, string templateName, string languageCode, TemplateComponent[] components = null, WhatsAppBusinessCloudApiConfig? cloudApiConfig = null, CancellationToken cancellationToken = default);
 
 		/// <summary>
 		/// Send Template Message based on parameters

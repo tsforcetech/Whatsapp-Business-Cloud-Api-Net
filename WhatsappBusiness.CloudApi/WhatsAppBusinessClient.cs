@@ -3997,7 +3997,7 @@ namespace WhatsappBusiness.CloudApi
 		/// <param name="cloudApiConfig">Custom WhatsAppBusinessCloudApiConfig</param>
 		/// <param name="cancellationToken">Cancellation token</param>
 		/// <returns>WhatsAppResponse</returns>
-		public virtual async Task<WhatsAppResponse> SendTemplateMessageAsync(string recipientPhoneNumber, string templateName, string languageCode, TemplateComponent[] components = null, WhatsAppBusinessCloudApiConfig? cloudApiConfig = null, CancellationToken cancellationToken = default)
+		public virtual async Task<WhatsAppResponse> SendTemplateMessageAsync(string recipientPhoneNumber,string? BSUID, string templateName, string languageCode, TemplateComponent[] components = null, WhatsAppBusinessCloudApiConfig? cloudApiConfig = null, CancellationToken cancellationToken = default)
         {
 			var processedComponents = new List<object>();
 
@@ -4031,6 +4031,7 @@ namespace WhatsappBusiness.CloudApi
 				messaging_product = "whatsapp",
 				recipient_type = "individual",
 				to = recipientPhoneNumber,
+                recipient = BSUID,
 				type = "template",
 				template = new
 				{
