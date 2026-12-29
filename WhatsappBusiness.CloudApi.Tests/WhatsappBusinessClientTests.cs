@@ -43,7 +43,7 @@ namespace WhatsappBusiness.CloudApi.Tests
             _embeddedSignupConfig.GraphApiVersion = configuration.GetSection("EmbeddedSignupConfiguration")["GraphApiVersion"];
             _embeddedSignupConfig.BaseUrl = configuration.GetSection("EmbeddedSignupConfiguration")["BaseUrl"];
 
-            var factory = new WhatsAppBusinessClientFactory();
+            var factory = testSetup.ServiceProvider.GetRequiredService<IWhatsAppBusinessClientFactory>();
             // Initialize WhatsApp client with primary configuration
             _client = factory.Create(_whatsAppConfig);
 

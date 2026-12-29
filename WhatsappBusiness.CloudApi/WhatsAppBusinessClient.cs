@@ -40,53 +40,26 @@ namespace WhatsappBusiness.CloudApi
     public class WhatsAppBusinessClient : IWhatsAppBusinessClient
     {
         protected readonly HttpClient _httpClient;
-#if !NET472
-        protected readonly Random _jitterer = new Random();
-#endif
         protected WhatsAppBusinessCloudApiConfig _whatsAppConfig;
 
         /// <summary>
-        /// Initialize WhatsAppBusinessClient with httpclient factory
+        /// Initialize WhatsAppBusinessClient with application-managed IHttpClientFactory
         /// </summary>
         /// <param name="whatsAppConfig">WhatsAppBusiness configuration</param>
-        public WhatsAppBusinessClient(WhatsAppBusinessCloudApiConfig whatsAppConfig, string? graphAPIVersion = null)
+        /// <param name="httpClientFactory">Application-managed HTTP client factory</param>
+        /// <param name="graphAPIVersion">Optional Graph API version override</param>
+        public WhatsAppBusinessClient(WhatsAppBusinessCloudApiConfig whatsAppConfig, IHttpClientFactory httpClientFactory, string? graphAPIVersion = null)
         {
-#if !NET472
-            var retryPolicy = HttpPolicyExtensions.HandleTransientHttpError()
-                .WaitAndRetryAsync(1, retryAttempt =>
-                {
-                    return TimeSpan.FromSeconds(Math.Pow(2, retryAttempt)) + TimeSpan.FromMilliseconds(_jitterer.Next(0, 100));
-                });
-
-            var noOpPolicy = Policy.NoOpAsync().AsAsyncPolicy<HttpResponseMessage>();
-#endif
-
-            var services = new ServiceCollection();
-            services.AddHttpClient("WhatsAppBusinessApiClient", client =>
+            if (httpClientFactory is null)
             {
-                client.BaseAddress = (string.IsNullOrWhiteSpace(graphAPIVersion)) ? WhatsAppBusinessRequestEndpoint.BaseAddress : new Uri(WhatsAppBusinessRequestEndpoint.GraphApiVersionBaseAddress.ToString().Replace("{{api-version}}", graphAPIVersion));
-                client.Timeout = TimeSpan.FromMinutes(10);
-            }).ConfigurePrimaryHttpMessageHandler(messageHandler =>
-            {
-                var handler = new HttpClientHandler();
-
-                if (handler.SupportsAutomaticDecompression)
-                {
-                    handler.AutomaticDecompression = DecompressionMethods.Deflate | DecompressionMethods.GZip;
-                }
-
-                return handler;
-#if !NET472
-            }).AddPolicyHandler(request => request.Method.Equals(HttpMethod.Get) ? retryPolicy : noOpPolicy);
-#else
-            });
-#endif
-
-            var serviceProvider = services.BuildServiceProvider();
-
-            var httpClientFactory = serviceProvider.GetService<IHttpClientFactory>();
+                throw new ArgumentNullException(nameof(httpClientFactory));
+            }
 
             _httpClient = httpClientFactory.CreateClient("WhatsAppBusinessApiClient");
+            _httpClient.BaseAddress = (string.IsNullOrWhiteSpace(graphAPIVersion))
+                ? WhatsAppBusinessRequestEndpoint.BaseAddress
+                : new Uri(WhatsAppBusinessRequestEndpoint.GraphApiVersionBaseAddress.ToString().Replace("{{api-version}}", graphAPIVersion));
+            _httpClient.Timeout = TimeSpan.FromMinutes(10);
             _whatsAppConfig = whatsAppConfig;
         }
 

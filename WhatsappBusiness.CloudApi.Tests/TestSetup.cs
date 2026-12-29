@@ -1,6 +1,8 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using System.IO;
+using WhatsappBusiness.CloudApi.Configurations;
+using WhatsappBusiness.CloudApi.Extensions;
 
 namespace WhatsappBusiness.CloudApi.Tests
 {
@@ -17,6 +19,7 @@ namespace WhatsappBusiness.CloudApi.Tests
                      reloadOnChange: true)
                .Build();
             serviceCollection.AddSingleton<IConfiguration>(configuration);
+            serviceCollection.AddWhatsAppBusinessCloudApiService(new WhatsAppBusinessCloudApiConfig());
 
             ServiceProvider = serviceCollection.BuildServiceProvider();
         }

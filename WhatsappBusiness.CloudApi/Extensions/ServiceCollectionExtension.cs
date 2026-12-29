@@ -21,92 +21,123 @@ namespace WhatsappBusiness.CloudApi.Extensions
         /// <param name="whatsAppBusinessPhoneNumberId"></param>
         public static void AddWhatsAppBusinessCloudApiService(this IServiceCollection services, WhatsAppBusinessCloudApiConfig whatsAppConfig, string? graphAPIVersion = null)
         {
-#if !NET472
-            Random jitterer = new Random();
+            RegisterCoreServices(services, whatsAppConfig);
 
-            var retryPolicy = HttpPolicyExtensions.HandleTransientHttpError()
-                .WaitAndRetryAsync(1, retryAttempt =>
-                {
-                    return TimeSpan.FromSeconds(Math.Pow(2, retryAttempt)) + TimeSpan.FromMilliseconds(jitterer.Next(0, 100));
-                });
+            var baseAddress = ResolveBaseAddress(graphAPIVersion);
 
-            var noOpPolicy = Policy.NoOpAsync().AsAsyncPolicy<HttpResponseMessage>();
-#endif
-
-            services.AddTransient<IWhatsAppBusinessClientFactory, WhatsAppBusinessClientFactory>();
-
-			services.AddSingleton(new WhatsAppBusinessCloudApiConfig
+            services.AddHttpClient("WhatsAppBusinessApiClient", client =>
             {
-                WhatsAppBusinessPhoneNumberId = whatsAppConfig.WhatsAppBusinessPhoneNumberId,
-                WhatsAppBusinessAccountId = whatsAppConfig.WhatsAppBusinessAccountId,
-                WhatsAppBusinessId = whatsAppConfig.WhatsAppBusinessId,
-                GroupId = whatsAppConfig.GroupId,
-				AccessToken = whatsAppConfig.AccessToken,
-                AppName = whatsAppConfig.AppName,
-                Version = whatsAppConfig.Version,
-                WebhookVerifyToken = whatsAppConfig.WebhookVerifyToken
-            });
+                client.BaseAddress = baseAddress;
+                client.Timeout = TimeSpan.FromMinutes(10);
+            }).ConfigurePrimaryHttpMessageHandler(() => CreatePrimaryHttpHandler())
+#if !NET472
+              .AddPolicyHandler(SelectRetryPolicy);
+#else
+              ;
+#endif
 
             services.AddHttpClient<IWhatsAppBusinessClient, WhatsAppBusinessClient>(options =>
             {
-                options.BaseAddress = (string.IsNullOrWhiteSpace(graphAPIVersion)) ? WhatsAppBusinessRequestEndpoint.BaseAddress : new Uri(WhatsAppBusinessRequestEndpoint.GraphApiVersionBaseAddress.ToString().Replace("{{api-version}}", graphAPIVersion));
+                options.BaseAddress = baseAddress;
                 options.Timeout = TimeSpan.FromMinutes(10);
-            }).ConfigurePrimaryHttpMessageHandler(messageHandler =>
-            {
-                var handler = new HttpClientHandler();
-
-                if (handler.SupportsAutomaticDecompression)
-                {
-                    handler.AutomaticDecompression = DecompressionMethods.Deflate | DecompressionMethods.GZip;
-                }
-
-                return handler;
+            }).ConfigurePrimaryHttpMessageHandler(() => CreatePrimaryHttpHandler())
 #if !NET472
-            }).AddPolicyHandler(request => request.Method.Equals(HttpMethod.Get) ? retryPolicy : noOpPolicy);
+              .AddPolicyHandler(SelectRetryPolicy);
 #else
-            });
+              ;
 #endif
         }
 
         public static void AddWhatsAppBusinessCloudApiService<THandler>(this IServiceCollection services, WhatsAppBusinessCloudApiConfig whatsAppConfig, string? graphAPIVersion = null) where THandler : HttpMessageHandler
         {
+            RegisterCoreServices(services, whatsAppConfig);
+
+            var baseAddress = ResolveBaseAddress(graphAPIVersion);
+
+            services.AddHttpClient("WhatsAppBusinessApiClient", options =>
+            {
+                options.BaseAddress = baseAddress;
+                options.Timeout = TimeSpan.FromMinutes(10);
+            }).SetHandlerLifetime(Timeout.InfiniteTimeSpan)
+              .ConfigurePrimaryHttpMessageHandler<THandler>()
 #if !NET472
-            Random jitterer = new Random();
-
-            var retryPolicy = HttpPolicyExtensions.HandleTransientHttpError()
-                .WaitAndRetryAsync(1, retryAttempt =>
-                {
-                    return TimeSpan.FromSeconds(Math.Pow(2, retryAttempt)) + TimeSpan.FromMilliseconds(jitterer.Next(0, 100));
-                });
-
-            var noOpPolicy = Policy.NoOpAsync().AsAsyncPolicy<HttpResponseMessage>();
+              .AddPolicyHandler(SelectRetryPolicy);
+#else
+              ;
 #endif
 
-			services.AddTransient<IWhatsAppBusinessClientFactory, WhatsAppBusinessClientFactory>();
+            services.AddHttpClient<IWhatsAppBusinessClient, WhatsAppBusinessClient>(options =>
+            {
+                options.BaseAddress = baseAddress;
+                options.Timeout = TimeSpan.FromMinutes(10);
+            }).SetHandlerLifetime(Timeout.InfiniteTimeSpan)
+              .ConfigurePrimaryHttpMessageHandler<THandler>()
+#if !NET472
+              .AddPolicyHandler(SelectRetryPolicy);
+#else
+              ;
+#endif
+        }
 
-			services.AddSingleton(new WhatsAppBusinessCloudApiConfig
+        private static void RegisterCoreServices(IServiceCollection services, WhatsAppBusinessCloudApiConfig whatsAppConfig)
+        {
+            services.AddTransient<IWhatsAppBusinessClientFactory, WhatsAppBusinessClientFactory>();
+
+            services.AddSingleton(new WhatsAppBusinessCloudApiConfig
             {
                 WhatsAppBusinessPhoneNumberId = whatsAppConfig.WhatsAppBusinessPhoneNumberId,
                 WhatsAppBusinessAccountId = whatsAppConfig.WhatsAppBusinessAccountId,
                 WhatsAppBusinessId = whatsAppConfig.WhatsAppBusinessId,
                 GroupId = whatsAppConfig.GroupId,
-				AccessToken = whatsAppConfig.AccessToken,
+                AccessToken = whatsAppConfig.AccessToken,
                 AppName = whatsAppConfig.AppName,
                 Version = whatsAppConfig.Version,
                 WebhookVerifyToken = whatsAppConfig.WebhookVerifyToken
             });
-
-            services.AddHttpClient<IWhatsAppBusinessClient, WhatsAppBusinessClient>(options =>
-            {
-                options.BaseAddress = (string.IsNullOrWhiteSpace(graphAPIVersion)) ? WhatsAppBusinessRequestEndpoint.BaseAddress : new Uri(WhatsAppBusinessRequestEndpoint.GraphApiVersionBaseAddress.ToString().Replace("{{api-version}}", graphAPIVersion));
-                options.Timeout = TimeSpan.FromMinutes(10);
-            }).SetHandlerLifetime(Timeout.InfiniteTimeSpan)
-              .ConfigurePrimaryHttpMessageHandler<THandler>()
-#if !NET472
-              .AddPolicyHandler(request => request.Method.Equals(HttpMethod.Get) ? retryPolicy : noOpPolicy);
-#else
-              ;
-#endif
         }
+
+        private static Uri ResolveBaseAddress(string? graphAPIVersion)
+        {
+            return (string.IsNullOrWhiteSpace(graphAPIVersion))
+                ? WhatsAppBusinessRequestEndpoint.BaseAddress
+                : new Uri(WhatsAppBusinessRequestEndpoint.GraphApiVersionBaseAddress.ToString().Replace("{{api-version}}", graphAPIVersion));
+        }
+
+        private static HttpClientHandler CreatePrimaryHttpHandler()
+        {
+            var handler = new HttpClientHandler
+            {
+                // Shared pooled handlers must never persist or leak cookies across tenants.
+                UseCookies = false
+            };
+
+            if (handler.SupportsAutomaticDecompression)
+            {
+                handler.AutomaticDecompression = DecompressionMethods.Deflate | DecompressionMethods.GZip;
+            }
+
+            return handler;
+        }
+
+#if !NET472
+        private static readonly IAsyncPolicy<HttpResponseMessage> _getRetryPolicy =
+            HttpPolicyExtensions.HandleTransientHttpError()
+                .WaitAndRetryAsync(1, retryAttempt =>
+                {
+#if NET6_0_OR_GREATER
+                    return TimeSpan.FromSeconds(Math.Pow(2, retryAttempt)) + TimeSpan.FromMilliseconds(Random.Shared.Next(0, 100));
+#else
+                    return TimeSpan.FromSeconds(Math.Pow(2, retryAttempt)) + TimeSpan.FromMilliseconds(new Random().Next(0, 100));
+#endif
+                });
+
+        private static readonly IAsyncPolicy<HttpResponseMessage> _noOpPolicy =
+            Policy.NoOpAsync().AsAsyncPolicy<HttpResponseMessage>();
+
+        private static IAsyncPolicy<HttpResponseMessage> SelectRetryPolicy(HttpRequestMessage request)
+        {
+            return request.Method.Equals(HttpMethod.Get) ? _getRetryPolicy : _noOpPolicy;
+        }
+#endif
     }
 }
